@@ -9,11 +9,12 @@ public static class CredentialParser
 {
     private static readonly HashSet<string> IgnoredFallbackWords = new(StringComparer.OrdinalIgnoreCase)
     {
-        "teamviewer", "conexao", "computador", "ajuda", "suporte", "acesso", "remoto",
+        "teamviewer", "anydesk", "conexao", "computador", "ajuda", "suporte", "acesso", "remoto",
         "permitir", "cancelar", "parceiro", "sessao", "controle", "pronto", "conectar",
         "status", "offline", "online", "atualizar", "copiar", "fechar", "senha",
         "password", "temporaria", "pessoal", "atual", "reuniao", "meeting", "partner",
-        "session", "control", "ready", "connect", "your", "file", "transfer", "arquivos"
+        "session", "control", "ready", "connect", "your", "file", "transfer", "arquivos",
+        "posto", "trabalho", "endereco", "address", "desk", "this", "este"
     };
 
     public static RemoteCredentials Parse(string rawText)
@@ -42,7 +43,7 @@ public static class CredentialParser
             {
                 Match idMatch = Regex.Match(
                     line,
-                    @"(?:Sua\s+ID|Seu\s+ID|Your\s+ID|ID\s+do\s+parceiro|Partner\s+ID|\bID\b)[\s:=]*([0-9OoIl|\s\.\-]{9,18})",
+                    @"(?:Sua\s+ID|Seu\s+ID|Your\s+ID|ID\s+do\s+parceiro|Partner\s+ID|Este\s+posto\s+de\s+trabalho|This\s+Desk|Seu\s+endere[cç]o|Endere[cç]o|Your\s+Address|Address|\bID\b)[\s:=]*([0-9OoIl|\s\.\-]{9,18})",
                     RegexOptions.IgnoreCase);
 
                 if (idMatch.Success && !string.IsNullOrWhiteSpace(idMatch.Groups[1].Value))
@@ -55,7 +56,7 @@ public static class CredentialParser
                 }
                 else if (Regex.IsMatch(
                              line,
-                             @"^(?:Sua\s+ID|Seu\s+ID|Your\s+ID|ID\s+do\s+parceiro|Partner\s+ID|ID)[\s:=]*$",
+                             @"^(?:Sua\s+ID|Seu\s+ID|Your\s+ID|ID\s+do\s+parceiro|Partner\s+ID|Este\s+posto\s+de\s+trabalho|This\s+Desk|Seu\s+endere[cç]o|Endere[cç]o|Your\s+Address|Address|ID)[\s:=]*$",
                              RegexOptions.IgnoreCase) &&
                          i + 1 < lines.Length)
                 {

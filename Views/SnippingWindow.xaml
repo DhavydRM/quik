@@ -21,9 +21,9 @@
         <Rectangle Fill="#44000000" IsHitTestVisible="False" />
         <Canvas Name="SelectionCanvas">
             <Rectangle Name="SelectionBox"
-                       Stroke="#00FF66"
+                       Stroke="#0E8EE9"
                        StrokeThickness="2"
-                       Fill="#1A00FF66"
+                       Fill="#2A0E8EE9"
                        Visibility="Collapsed" />
         </Canvas>
     </Grid>

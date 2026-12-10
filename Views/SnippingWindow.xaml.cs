@@ -6,7 +6,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using QuickTV.Models;
 
 namespace QuickTV.Views;
 
@@ -43,7 +45,7 @@ public partial class SnippingWindow : Window
 
     public Bitmap? CapturedBitmap { get; private set; }
 
-    public SnippingWindow()
+    public SnippingWindow(RemoteAppTarget target = RemoteAppTarget.TeamViewer)
     {
         _virtualX = GetSystemMetrics(SM_XVIRTUALSCREEN);
         _virtualY = GetSystemMetrics(SM_YVIRTUALSCREEN);
@@ -55,6 +57,7 @@ public partial class SnippingWindow : Window
         _screenBitmap = CaptureVirtualScreen(_virtualX, _virtualY, _virtualWidth, _virtualHeight);
 
         InitializeComponent();
+        ApplyTargetColors(target);
 
         if (_screenBitmap != null)
         {
@@ -75,6 +78,22 @@ public partial class SnippingWindow : Window
         };
     }
 
+    private void ApplyTargetColors(RemoteAppTarget target)
+    {
+        if (target == RemoteAppTarget.AnyDesk)
+        {
+            // Vermelho oficial do AnyDesk (#EF443B)
+            SelectionBox.Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEF, 0x44, 0x3B));
+            SelectionBox.Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xEF, 0x44, 0x3B));
+        }
+        else
+        {
+            // Azul oficial do TeamViewer (#0E8EE9)
+            SelectionBox.Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0E, 0x8E, 0xE9));
+            SelectionBox.Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0x0E, 0x8E, 0xE9));
+        }
+    }
+
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
         nint hwnd = new WindowInteropHelper(this).Handle;
@@ -88,7 +107,7 @@ public partial class SnippingWindow : Window
     {
         try
         {
-            Bitmap bmp = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+            Bitmap bmp = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using Graphics g = Graphics.FromImage(bmp);
             g.CopyFromScreen(x, y, 0, 0, new System.Drawing.Size(width, height), CopyPixelOperation.SourceCopy);
             return bmp;
@@ -193,7 +212,7 @@ public partial class SnippingWindow : Window
                 if (cropWidth > 10 && cropHeight > 10)
                 {
                     Rectangle cropRect = new Rectangle(cropX, cropY, cropWidth, cropHeight);
-                    CapturedBitmap = _screenBitmap.Clone(cropRect, PixelFormat.Format32bppArgb);
+                    CapturedBitmap = _screenBitmap.Clone(cropRect, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 }
             }
             catch (Exception ex)
