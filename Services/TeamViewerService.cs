@@ -32,10 +32,13 @@ public static class TeamViewerService
             }
         }
 
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string[] candidatePaths =
         {
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "TeamViewer", "TeamViewer.exe"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "TeamViewer", "TeamViewer.exe"),
+            Path.Combine(localAppData, "TeamViewer", "TeamViewer.exe"),
+            Path.Combine(localAppData, "Programs", "TeamViewer", "TeamViewer.exe"),
             @"C:\Program Files\TeamViewer\TeamViewer.exe",
             @"C:\Program Files (x86)\TeamViewer\TeamViewer.exe"
         };
@@ -51,8 +54,11 @@ public static class TeamViewerService
 
         try
         {
-            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\TeamViewer")
-                ?? Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\TeamViewer");
+            using RegistryKey? key =
+                Registry.LocalMachine.OpenSubKey(@"SOFTWARE\TeamViewer") ??
+                Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\TeamViewer") ??
+                Registry.CurrentUser.OpenSubKey(@"SOFTWARE\TeamViewer");
+
             if (key != null)
             {
                 string? installDir = key.GetValue("InstallationDirectory") as string;
@@ -98,8 +104,9 @@ public static class TeamViewerService
             });
             return true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            App.WriteLog("quicktv_error.log", $"Erro ao iniciar TeamViewer: {ex}");
             return false;
         }
     }
