@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Media;
+using System.Threading;
 using System.Windows;
 using System.Windows.Forms;
-using System.Windows.Interop;
 using QuickTV.Models;
 using QuickTV.Services;
 using QuickTV.Views;
@@ -14,11 +15,15 @@ namespace QuickTV;
 
 public partial class MainWindow : Window
 {
+    private const uint VK_Q = 0x51;
+    private const uint VK_F8 = 0x77;
+
     private HotkeyManager? _hotkeyManager;
     private NotifyIcon? _trayIcon;
     private readonly WindowsOcrService _ocrService = new WindowsOcrService();
-    private bool _isCapturing;
+    private int _isCapturing;
     private bool _autoConnectTeamViewer = true;
+    private string _activeHotkeysSummary = "Alt+Q, F8 ou Ctrl+Shift+Q";
 
     public MainWindow()
     {
@@ -64,69 +69,106 @@ public partial class MainWindow : Window
         _trayIcon = new NotifyIcon
         {
             Icon = icon ?? SystemIcons.Application,
-            Text = "QUIK (Alt+Q ou F8)",
+            Text = "QUIK (Alt+Q / F8 / Ctrl+Shift+Q)",
             Visible = true
         };
 
         ContextMenuStrip menu = new ContextMenuStrip();
-        menu.Items.Add("Capturar Área (Alt+Q / F8)", null, (s, e) => TriggerCapture());
+        menu.Items.Add("Capturar Área (Alt+Q / F8 / Ctrl+Shift+Q)", null, (_, _) => TriggerCapture());
 
         ToolStripMenuItem autoConnectItem = new ToolStripMenuItem("Conectar automaticamente no TeamViewer")
         {
             Checked = _autoConnectTeamViewer,
             CheckOnClick = true
         };
-        autoConnectItem.Click += (s, e) =>
+        autoConnectItem.Click += (_, _) =>
         {
             _autoConnectTeamViewer = autoConnectItem.Checked;
         };
         menu.Items.Add(autoConnectItem);
 
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Sair", null, (s, e) => ExitApplication());
+        menu.Items.Add("Sair", null, (_, _) => ExitApplication());
 
         _trayIcon.ContextMenuStrip = menu;
-        _trayIcon.DoubleClick += (s, e) => TriggerCapture();
-        _trayIcon.ShowBalloonTip(2000, "QUIK Iniciado", "Pressione Alt+Q ou F8 para capturar e conectar.", ToolTipIcon.Info);
+        _trayIcon.DoubleClick += (_, _) => TriggerCapture();
+
+        string startupMsg = $"Pressione {_activeHotkeysSummary} para capturar e conectar.";
+        if (!_ocrService.IsAvailable)
+        {
+            startupMsg += "\nAviso: nenhum pacote de idioma OCR do Windows foi encontrado.";
+        }
+
+        _trayIcon.ShowBalloonTip(2500, "QUIK Iniciado", startupMsg, _ocrService.IsAvailable ? ToolTipIcon.Info : ToolTipIcon.Warning);
     }
 
     private void SetupHotkeys()
     {
         try
         {
-            WindowInteropHelper helper = new WindowInteropHelper(this);
-            nint handle = helper.Handle;
-            if (handle == IntPtr.Zero)
+            _hotkeyManager = new HotkeyManager();
+
+            List<string> active = new();
+            List<string> failed = new();
+
+            RegisterAndTrack("Alt+Q", HotkeyManager.MOD_ALT, VK_Q, active, failed);
+            RegisterAndTrack("F8", HotkeyManager.MOD_NONE, VK_F8, active, failed);
+            RegisterAndTrack("Ctrl+Shift+Q", HotkeyManager.MOD_CONTROL | HotkeyManager.MOD_SHIFT, VK_Q, active, failed);
+
+            if (active.Count > 0)
             {
-                helper.EnsureHandle();
-                handle = helper.Handle;
+                _activeHotkeysSummary = string.Join(", ", active);
+            }
+            else
+            {
+                _activeHotkeysSummary = "o ícone na bandeja";
             }
 
-            _hotkeyManager = new HotkeyManager(handle);
-            _hotkeyManager.Register(HotkeyManager.MOD_ALT, 81u, TriggerCapture); // Alt + Q
-            _hotkeyManager.Register(0u, 119u, TriggerCapture);                   // F8
+            if (failed.Count > 0)
+            {
+                App.WriteLog("quicktv_error.log", $"Atalhos não registrados: {string.Join(", ", failed)}");
+            }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            App.WriteLog("quicktv_error.log", $"Erro ao configurar atalhos globais: {ex}");
+        }
+    }
+
+    private void RegisterAndTrack(string label, uint modifiers, uint vk, List<string> active, List<string> failed)
+    {
+        HotkeyRegistrationMode mode = _hotkeyManager!.Register(modifiers, vk, TriggerCapture);
+        if (mode != HotkeyRegistrationMode.Failed)
+        {
+            active.Add(label);
+        }
+        else
+        {
+            failed.Add(label);
         }
     }
 
     private void TriggerCapture()
     {
-        if (_isCapturing)
+        if (Interlocked.CompareExchange(ref _isCapturing, 1, 0) != 0)
         {
             return;
         }
 
-        _isCapturing = true;
         Dispatcher.InvokeAsync(async () =>
         {
             try
             {
+                if (!_ocrService.IsAvailable)
+                {
+                    _trayIcon?.ShowBalloonTip(3000, "QUIK - OCR indisponível", "Instale um pacote de idioma OCR nas Configurações do Windows.", ToolTipIcon.Warning);
+                    return;
+                }
+
                 SnippingWindow snippingWindow = new SnippingWindow();
                 snippingWindow.ShowDialog();
 
-                Bitmap? bitmap = snippingWindow.CapturedBitmap;
+                using Bitmap? bitmap = snippingWindow.CapturedBitmap;
                 if (bitmap != null)
                 {
                     string rawText = await _ocrService.RecognizeBitmapAsync(bitmap);
@@ -137,7 +179,7 @@ public partial class MainWindow : Window
 
                     if (!string.IsNullOrWhiteSpace(clipboardText))
                     {
-                        System.Windows.Clipboard.SetText(clipboardText);
+                        TrySetClipboardText(clipboardText);
                         SystemSounds.Asterisk.Play();
 
                         bool connected = false;
@@ -158,7 +200,7 @@ public partial class MainWindow : Window
                             else
                             {
                                 tipTitle = "Copiado para o Clipboard!";
-                                tipText = "ID: " + credentials.Id + "\nSenha: " + credentials.Password;
+                                tipText = $"ID: {credentials.Id}\nSenha: {credentials.Password}";
                             }
                         }
                         else if (!string.IsNullOrEmpty(credentials.Id))
@@ -166,12 +208,12 @@ public partial class MainWindow : Window
                             if (connected)
                             {
                                 tipTitle = "TeamViewer: Conectando...";
-                                tipText = "ID: " + credentials.Id + "\n(Aguardando conexão...)";
+                                tipText = $"ID: {credentials.Id}\n(Aguardando conexão...)";
                             }
                             else
                             {
                                 tipTitle = "ID Copiado!";
-                                tipText = "ID: " + credentials.Id;
+                                tipText = $"ID: {credentials.Id}";
                             }
                         }
                         else
@@ -188,18 +230,34 @@ public partial class MainWindow : Window
                     {
                         _trayIcon?.ShowBalloonTip(2000, "QUIK", "Nenhum texto detectado.", ToolTipIcon.Warning);
                     }
-
-                    bitmap.Dispose();
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                App.WriteLog("quicktv_error.log", $"Erro durante captura/OCR: {ex}");
+                _trayIcon?.ShowBalloonTip(2500, "QUIK - Erro", "Falha ao processar a captura. Veja o log em %LocalAppData%\\QUIK.", ToolTipIcon.Error);
             }
             finally
             {
-                _isCapturing = false;
+                Interlocked.Exchange(ref _isCapturing, 0);
             }
         });
+    }
+
+    private static void TrySetClipboardText(string text)
+    {
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                System.Windows.Clipboard.SetDataObject(text, true);
+                return;
+            }
+            catch
+            {
+                Thread.Sleep(25);
+            }
+        }
     }
 
     private void ExitApplication()
