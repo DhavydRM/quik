@@ -2,8 +2,9 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None"
-        AllowsTransparency="True"
-        Background="#33000000"
+        ResizeMode="NoResize"
+        AllowsTransparency="False"
+        Background="Black"
         Topmost="True"
         ShowInTaskbar="False"
         Cursor="Cross"
@@ -12,11 +13,18 @@
         MouseMove="OnMouseMove"
         MouseUp="OnMouseUp"
         PreviewKeyDown="OnPreviewKeyDown">
-    <Canvas Name="SelectionCanvas">
-        <Rectangle Name="SelectionBox"
-                   Stroke="#00FF66"
-                   StrokeThickness="2"
-                   Fill="#2200FF66"
-                   Visibility="Collapsed" />
-    </Canvas>
+    <Grid>
+        <Image Name="FrozenScreenImage"
+               Stretch="Fill"
+               SnapsToDevicePixels="True"
+               RenderOptions.BitmapScalingMode="NearestNeighbor" />
+        <Rectangle Fill="#44000000" IsHitTestVisible="False" />
+        <Canvas Name="SelectionCanvas">
+            <Rectangle Name="SelectionBox"
+                       Stroke="#00FF66"
+                       StrokeThickness="2"
+                       Fill="#1A00FF66"
+                       Visibility="Collapsed" />
+        </Canvas>
+    </Grid>
 </Window>
