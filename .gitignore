@@ -1,0 +1,17 @@
+# Build outputs (.NET / Visual Studio)
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+*.log
+
+# Compiled installer binary (distribuir via GitHub Releases)
+Instalador_QUIK_Setup.exe
+installer/Output/
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
