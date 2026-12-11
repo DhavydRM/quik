@@ -9,6 +9,8 @@ namespace QuickTV.Services;
 
 public static class AnyDeskService
 {
+    private const string LcSistemasDirectory = @"C:\LC sistemas - Softhouse";
+
     private static string? _cachedPath;
 
     public static string? FindAnyDeskPath()
@@ -52,7 +54,8 @@ public static class AnyDeskService
             Path.Combine(localAppData, "AnyDesk", "AnyDesk.exe"),
             Path.Combine(appData, "AnyDesk", "AnyDesk.exe"),
             Path.Combine(downloads, "AnyDesk.exe"),
-            Path.Combine(desktop, "AnyDesk.exe")
+            Path.Combine(desktop, "AnyDesk.exe"),
+            Path.Combine(LcSistemasDirectory, "AnyDesk.exe")
         };
 
         foreach (string path in candidatePaths)
@@ -72,8 +75,8 @@ public static class AnyDeskService
             return _cachedPath;
         }
 
-        // 4. Versões portáteis renomeadas em Downloads ou Desktop (ex: AnyDesk (1).exe)
-        foreach (string folder in new[] { downloads, desktop })
+        // 4. Versões portáteis renomeadas em Downloads, Desktop ou LC sistemas (ex: AnyDesk (1).exe)
+        foreach (string folder in new[] { downloads, desktop, LcSistemasDirectory })
         {
             try
             {
