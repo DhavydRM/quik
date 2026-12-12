@@ -12,6 +12,7 @@ using QuickTV.Models;
 
 namespace QuickTV.Views;
 
+// Tela cheia congelada onde o usuário desenha o retângulo para recortar a área do OCR
 public partial class SnippingWindow : Window
 {
     private const int SM_XVIRTUALSCREEN = 76;
@@ -43,31 +44,37 @@ public partial class SnippingWindow : Window
     private System.Windows.Point _startPoint;
     private bool _isSelecting;
 
+    // Imagem recortada que será enviada para o OCR (ou null se o usuário cancelar)
     public Bitmap? CapturedBitmap { get; private set; }
 
+    // Captura a tela inteira antes de abrir o overlay e aplica a cor do aplicativo escolhido
     public SnippingWindow(RemoteAppTarget target = RemoteAppTarget.TeamViewer)
     {
+        // Lê a posição e o tamanho total de todos os monitores juntos em pixels reais
         _virtualX = GetSystemMetrics(SM_XVIRTUALSCREEN);
         _virtualY = GetSystemMetrics(SM_YVIRTUALSCREEN);
         _virtualWidth = Math.Max(1, GetSystemMetrics(SM_CXVIRTUALSCREEN));
         _virtualHeight = Math.Max(1, GetSystemMetrics(SM_CYVIRTUALSCREEN));
 
-        // Captura a tela inteira em pixels físicos ANTES de exibir a janela overlay.
-        // Evita qualquer race condition do DWM no Windows 11 e garante coordenadas 100% precisas em qualquer escala DPI.
+        // Tira o print da tela antes de mostrar o overlay (mantém a imagem congelada e limpa)
         _screenBitmap = CaptureVirtualScreen(_virtualX, _virtualY, _virtualWidth, _virtualHeight);
 
         InitializeComponent();
         ApplyTargetColors(target);
 
+        // Se a captura da tela deu certo, exibe a imagem congelada no fundo
         if (_screenBitmap != null)
         {
             FrozenScreenImage.Source = CreateBitmapSource(_screenBitmap);
         }
 
+        // Ao carregar a janela, força ela a cobrir todos os monitores e ficar em foco (para o ESC funcionar)
         SourceInitialized += OnSourceInitialized;
         Loaded += (_, _) =>
         {
             nint hwnd = new WindowInteropHelper(this).Handle;
+
+            // Se a janela já tem handle válido, posiciona em cima de todos os monitores e puxa o foco
             if (hwnd != IntPtr.Zero)
             {
                 SetWindowPos(hwnd, HWND_TOPMOST, _virtualX, _virtualY, _virtualWidth, _virtualHeight, SWP_SHOWWINDOW);
@@ -78,31 +85,34 @@ public partial class SnippingWindow : Window
         };
     }
 
+    // Muda a cor do retângulo de seleção conforme o app (vermelho AnyDesk, azul TeamViewer)
     private void ApplyTargetColors(RemoteAppTarget target)
     {
         if (target == RemoteAppTarget.AnyDesk)
         {
-            // Vermelho oficial do AnyDesk (#EF443B)
             SelectionBox.Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEF, 0x44, 0x3B));
             SelectionBox.Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xEF, 0x44, 0x3B));
         }
         else
         {
-            // Azul oficial do TeamViewer (#0E8EE9)
             SelectionBox.Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0E, 0x8E, 0xE9));
             SelectionBox.Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0x0E, 0x8E, 0xE9));
         }
     }
 
+    // Ajusta o tamanho e a posição da janela para cobrir toda a área de monitores
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
         nint hwnd = new WindowInteropHelper(this).Handle;
+
+        // Só aplica a posição se o handle da janela já estiver criado
         if (hwnd != IntPtr.Zero)
         {
             SetWindowPos(hwnd, HWND_TOPMOST, _virtualX, _virtualY, _virtualWidth, _virtualHeight, SWP_SHOWWINDOW);
         }
     }
 
+    // Tira um print completo de todos os monitores juntos
     private static Bitmap? CaptureVirtualScreen(int x, int y, int width, int height)
     {
         try
@@ -119,6 +129,7 @@ public partial class SnippingWindow : Window
         }
     }
 
+    // Converte a imagem capturada para um formato que o WPF consegue mostrar na tela
     private static BitmapSource CreateBitmapSource(Bitmap bitmap)
     {
         nint hBitmap = bitmap.GetHbitmap();
@@ -138,14 +149,17 @@ public partial class SnippingWindow : Window
         }
     }
 
+    // Inicia o desenho da seleção com o botão esquerdo ou cancela com o botão direito
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
+        // Se clicou com o botão direito, cancela a captura
         if (e.RightButton == MouseButtonState.Pressed)
         {
             CancelCapture();
             return;
         }
 
+        // Se clicou com o botão esquerdo, marca o ponto inicial do retângulo
         if (e.LeftButton == MouseButtonState.Pressed)
         {
             _isSelecting = true;
@@ -159,13 +173,16 @@ public partial class SnippingWindow : Window
         }
     }
 
+    // Atualiza o tamanho do retângulo enquanto o usuário arrasta o mouse
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
+        // Ignora o movimento do mouse se o usuário não estiver selecionando
         if (!_isSelecting)
         {
             return;
         }
 
+        // Calcula o retângulo entre o ponto inicial e a posição atual do mouse e redesenha na tela
         System.Windows.Point position = e.GetPosition(this);
         double left = Math.Min(_startPoint.X, position.X);
         double top = Math.Min(_startPoint.Y, position.Y);
@@ -177,8 +194,10 @@ public partial class SnippingWindow : Window
         SelectionBox.Height = height;
     }
 
+    // Finaliza a seleção ao soltar o mouse e recorta a imagem escolhida
     private void OnMouseUp(object sender, MouseButtonEventArgs e)
     {
+        // Ignora se não havia seleção em andamento
         if (!_isSelecting)
         {
             return;
@@ -193,14 +212,16 @@ public partial class SnippingWindow : Window
         double width = Math.Abs(position.X - _startPoint.X);
         double height = Math.Abs(position.Y - _startPoint.Y);
 
+        // Só tenta recortar se existe print da tela e a seleção não foi um clique minúsculo
         if (_screenBitmap != null && width > 6 && height > 6)
         {
             try
             {
-                // Converte coordenadas WPF (DIPs) para pixels físicos reais da tela (PerMonitorV2 safe)
+                // Converte os cantos selecionados para pixels físicos reais (respeitando escala DPI do Windows 11)
                 System.Windows.Point topLeftPhys = PointToScreen(new System.Windows.Point(left, top));
                 System.Windows.Point bottomRightPhys = PointToScreen(new System.Windows.Point(left + width, top + height));
 
+                // Ajusta as coordenadas para ficarem dentro dos limites do print da tela
                 int cropX = Math.Clamp((int)Math.Round(topLeftPhys.X) - _virtualX, 0, _screenBitmap.Width);
                 int cropY = Math.Clamp((int)Math.Round(topLeftPhys.Y) - _virtualY, 0, _screenBitmap.Height);
                 int cropRight = Math.Clamp((int)Math.Round(bottomRightPhys.X) - _virtualX, 0, _screenBitmap.Width);
@@ -209,6 +230,7 @@ public partial class SnippingWindow : Window
                 int cropWidth = cropRight - cropX;
                 int cropHeight = cropBottom - cropY;
 
+                // Valida tamanho mínimo final em pixels antes de criar o recorte
                 if (cropWidth > 10 && cropHeight > 10)
                 {
                     Rectangle cropRect = new Rectangle(cropX, cropY, cropWidth, cropHeight);
@@ -224,8 +246,10 @@ public partial class SnippingWindow : Window
         Close();
     }
 
+    // Cancela a captura quando o usuário aperta ESC
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // Se a tecla pressionada for ESC, aborta a seleção
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
@@ -233,6 +257,7 @@ public partial class SnippingWindow : Window
         }
     }
 
+    // Descarta a seleção atual e fecha a janela de captura
     private void CancelCapture()
     {
         _isSelecting = false;
@@ -241,6 +266,7 @@ public partial class SnippingWindow : Window
         Close();
     }
 
+    // Libera a imagem da tela inteira da memória ao fechar a janela
     protected override void OnClosed(EventArgs e)
     {
         FrozenScreenImage.Source = null;
