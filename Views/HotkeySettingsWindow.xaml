@@ -1,0 +1,115 @@
+<Window x:Class="QuickTV.Views.HotkeySettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="QUIK — Configurar Atalhos"
+        Width="440"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="#1E1E24"
+        Foreground="#F2F4F8"
+        FontFamily="Segoe UI"
+        PreviewKeyDown="OnWindowPreviewKeyDown">
+    <Border Padding="20">
+        <StackPanel>
+            <TextBlock Text="Atalhos Globais do QUIK"
+                       FontSize="17"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,4" />
+            <TextBlock Text="Clique em um campo e pressione a combinação desejada (ex.: Ctrl+Shift+Q ou F8)."
+                       FontSize="12"
+                       Foreground="#A8B0BE"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,16" />
+
+            <!-- Campo TeamViewer -->
+            <StackPanel Margin="0,0,0,12">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <Ellipse Width="10" Height="10" Fill="#0E8EE9" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="TeamViewer" FontSize="13" FontWeight="SemiBold" />
+                </StackPanel>
+                <Border Name="TeamViewerBox"
+                        Background="#2A2B33"
+                        BorderBrush="#3D404C"
+                        BorderThickness="1.5"
+                        CornerRadius="6"
+                        Padding="12,10"
+                        Cursor="Hand"
+                        MouseLeftButtonDown="OnTeamViewerBoxClick">
+                    <TextBlock Name="TeamViewerKeyText"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="#F2F4F8" />
+                </Border>
+            </StackPanel>
+
+            <!-- Campo AnyDesk -->
+            <StackPanel Margin="0,0,0,12">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <Ellipse Width="10" Height="10" Fill="#EF443B" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="AnyDesk" FontSize="13" FontWeight="SemiBold" />
+                </StackPanel>
+                <Border Name="AnyDeskBox"
+                        Background="#2A2B33"
+                        BorderBrush="#3D404C"
+                        BorderThickness="1.5"
+                        CornerRadius="6"
+                        Padding="12,10"
+                        Cursor="Hand"
+                        MouseLeftButtonDown="OnAnyDeskBoxClick">
+                    <TextBlock Name="AnyDeskKeyText"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="#F2F4F8" />
+                </Border>
+            </StackPanel>
+
+            <!-- Mensagem de erro / validação -->
+            <TextBlock Name="ValidationMessageText"
+                       Foreground="#FF6B6B"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Visibility="Collapsed"
+                       Margin="0,0,0,12" />
+
+            <!-- Rodapé com ações -->
+            <Grid Margin="0,6,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0"
+                        Content="Restaurar padrão"
+                        Padding="12,7"
+                        Background="#2E303A"
+                        Foreground="#D8DDE6"
+                        BorderBrush="#434654"
+                        Cursor="Hand"
+                        Click="OnRestoreDefaultClick" />
+
+                <Button Grid.Column="2"
+                        Content="Cancelar"
+                        Padding="14,7"
+                        Margin="0,0,8,0"
+                        Background="#2E303A"
+                        Foreground="#D8DDE6"
+                        BorderBrush="#434654"
+                        Cursor="Hand"
+                        Click="OnCancelClick" />
+
+                <Button Grid.Column="3"
+                        Content="Salvar"
+                        Padding="18,7"
+                        Background="#0E8EE9"
+                        Foreground="White"
+                        BorderBrush="#0E8EE9"
+                        FontWeight="SemiBold"
+                        Cursor="Hand"
+                        Click="OnSaveClick" />
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>

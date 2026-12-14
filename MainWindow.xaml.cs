@@ -16,15 +16,13 @@ namespace QuickTV;
 // Janela oculta que mantém o ícone na bandeja, os atalhos e o fluxo de captura/conexão
 public partial class MainWindow : Window
 {
-    private const uint VK_A = 0x41;
-    private const uint VK_Q = 0x51;
-    private const uint VK_F8 = 0x77;
-    private const uint VK_F9 = 0x78;
-
-    private HotkeyManager? _hotkeyManager;
+    private HotkeyConfigController? _hotkeyController;
     private NotifyIcon? _trayIcon;
+    private ToolStripMenuItem? _teamViewerMenuItem;
+    private ToolStripMenuItem? _anyDeskMenuItem;
     private readonly WindowsOcrService _ocrService = new WindowsOcrService();
     private int _isCapturing;
+    private bool _isSettingsOpen;
     private bool _autoConnect = true;
 
     // Prepara a janela e liga os eventos de inicialização
@@ -35,7 +33,7 @@ public partial class MainWindow : Window
         Loaded += OnLoaded;
     }
 
-    // Chamado quando a janela fica pronta para registrar os atalhos
+    // Chamado quando a janela fica pronta para carregar e registrar os atalhos configurados
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
         SetupHotkeys();
@@ -79,15 +77,20 @@ public partial class MainWindow : Window
         _trayIcon = new NotifyIcon
         {
             Icon = icon ?? SystemIcons.Application,
-            Text = "QUIK (TV: Alt+Q/F8 | AnyDesk: Alt+A/F9)",
+            Text = _hotkeyController?.BuildTrayTooltip() ?? "QUIK",
             Visible = true
         };
 
         // Monta o menu do botão direito no ícone da bandeja
         ContextMenuStrip menu = new ContextMenuStrip();
-        menu.Items.Add("Capturar → TeamViewer (Alt+Q / F8)", null, (_, _) => TriggerCapture(RemoteAppTarget.TeamViewer));
-        menu.Items.Add("Capturar → AnyDesk (Alt+A / F9)", null, (_, _) => TriggerCapture(RemoteAppTarget.AnyDesk));
+        _teamViewerMenuItem = new ToolStripMenuItem(string.Empty, null, (_, _) => TriggerCapture(RemoteAppTarget.TeamViewer));
+        _anyDeskMenuItem = new ToolStripMenuItem(string.Empty, null, (_, _) => TriggerCapture(RemoteAppTarget.AnyDesk));
+        menu.Items.Add(_teamViewerMenuItem);
+        menu.Items.Add(_anyDeskMenuItem);
         menu.Items.Add(new ToolStripSeparator());
+
+        // Opção para abrir a tela de personalização das teclas de atalho
+        menu.Items.Add("Configurar atalhos...", null, (_, _) => OpenHotkeySettings());
 
         // Opção de ligar/desligar a conexão automática após a captura
         ToolStripMenuItem autoConnectItem = new ToolStripMenuItem("Conectar automaticamente")
@@ -105,12 +108,16 @@ public partial class MainWindow : Window
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Sair", null, (_, _) => ExitApplication());
 
+        // Atualiza os textos do menu com os atalhos atualmente salvos
+        RefreshTrayLabels();
+
         // Vincula o menu e faz o duplo clique no ícone iniciar uma captura do TeamViewer
         _trayIcon.ContextMenuStrip = menu;
         _trayIcon.DoubleClick += (_, _) => TriggerCapture(RemoteAppTarget.TeamViewer);
 
-        // Monta e exibe a notificação inicial avisando que o QUIK está pronto
-        string startupMsg = "TeamViewer: Alt+Q ou F8\nAnyDesk: Alt+A ou F9";
+        // Monta e exibe a notificação inicial mostrando os atalhos ativos
+        HotkeyConfig config = _hotkeyController?.CurrentConfig ?? HotkeyConfig.CreateDefault();
+        string startupMsg = $"TeamViewer: {config.TeamViewer.ToDisplayString()}\nAnyDesk: {config.AnyDesk.ToDisplayString()}";
 
         // Se não há pacote de OCR disponível, adiciona aviso na notificação
         if (!_ocrService.IsAvailable)
@@ -121,30 +128,37 @@ public partial class MainWindow : Window
         _trayIcon.ShowBalloonTip(3000, "QUIK Iniciado", startupMsg, _ocrService.IsAvailable ? ToolTipIcon.Info : ToolTipIcon.Warning);
     }
 
-    // Registra os atalhos globais do TeamViewer e do AnyDesk
+    // Atualiza os textos do menu da bandeja e o tooltip conforme os atalhos ativos
+    private void RefreshTrayLabels()
+    {
+        HotkeyConfig config = _hotkeyController?.CurrentConfig ?? HotkeyConfig.CreateDefault();
+
+        // Atualiza o rótulo do item do TeamViewer no menu
+        if (_teamViewerMenuItem != null)
+        {
+            _teamViewerMenuItem.Text = $"Capturar → TeamViewer ({config.TeamViewer.ToDisplayString()})";
+        }
+
+        // Atualiza o rótulo do item do AnyDesk no menu
+        if (_anyDeskMenuItem != null)
+        {
+            _anyDeskMenuItem.Text = $"Capturar → AnyDesk ({config.AnyDesk.ToDisplayString()})";
+        }
+
+        // Atualiza o tooltip exibido ao passar o mouse sobre o ícone na bandeja
+        if (_trayIcon != null && _hotkeyController != null)
+        {
+            _trayIcon.Text = _hotkeyController.BuildTrayTooltip();
+        }
+    }
+
+    // Inicializa o controlador de atalhos e registra a configuração atual no Windows
     private void SetupHotkeys()
     {
         try
         {
-            _hotkeyManager = new HotkeyManager();
-
-            List<string> failed = new();
-
-            // Atalhos do TeamViewer (seleção azul)
-            RegisterAndTrack("Alt+Q", HotkeyManager.MOD_ALT, VK_Q, RemoteAppTarget.TeamViewer, failed);
-            RegisterAndTrack("F8", HotkeyManager.MOD_NONE, VK_F8, RemoteAppTarget.TeamViewer, failed);
-            RegisterAndTrack("Ctrl+Shift+Q", HotkeyManager.MOD_CONTROL | HotkeyManager.MOD_SHIFT, VK_Q, RemoteAppTarget.TeamViewer, failed);
-
-            // Atalhos do AnyDesk (seleção vermelha)
-            RegisterAndTrack("Alt+A", HotkeyManager.MOD_ALT, VK_A, RemoteAppTarget.AnyDesk, failed);
-            RegisterAndTrack("F9", HotkeyManager.MOD_NONE, VK_F9, RemoteAppTarget.AnyDesk, failed);
-            RegisterAndTrack("Ctrl+Shift+A", HotkeyManager.MOD_CONTROL | HotkeyManager.MOD_SHIFT, VK_A, RemoteAppTarget.AnyDesk, failed);
-
-            // Se algum atalho falhou, salva no log
-            if (failed.Count > 0)
-            {
-                App.WriteLog("quicktv_error.log", $"Atalhos não registrados: {string.Join(", ", failed)}");
-            }
+            _hotkeyController = new HotkeyConfigController(TriggerCapture);
+            _hotkeyController.RegisterCurrentHotkeys();
         }
         catch (Exception ex)
         {
@@ -152,15 +166,72 @@ public partial class MainWindow : Window
         }
     }
 
-    // Registra um atalho e anota na lista de falhas se não conseguir ativar
-    private void RegisterAndTrack(string label, uint modifiers, uint vk, RemoteAppTarget target, List<string> failed)
+    // Abre a janela para o usuário escolher os novos atalhos e aplica as alterações em tempo real
+    private void OpenHotkeySettings()
     {
-        HotkeyRegistrationMode mode = _hotkeyManager!.Register(modifiers, vk, () => TriggerCapture(target));
-
-        // Se falhou o registro do atalho, guarda o nome dele para log
-        if (mode == HotkeyRegistrationMode.Failed)
+        // Evita abrir duas janelas de configuração ao mesmo tempo ou durante uma captura ativa
+        if (_isSettingsOpen || _hotkeyController == null || Interlocked.CompareExchange(ref _isCapturing, 0, 0) != 0)
         {
-            failed.Add(label);
+            return;
+        }
+
+        _isSettingsOpen = true;
+        bool appliedNewConfig = false;
+
+        try
+        {
+            // Suspende os atalhos globais enquanto a janela estiver aberta para não disparar captura ao digitar
+            _hotkeyController.SuspendHotkeys();
+
+            HotkeySettingsWindow dialog = new HotkeySettingsWindow(_hotkeyController.CurrentConfig);
+            bool? saved = dialog.ShowDialog();
+
+            // Se o usuário clicou em Salvar, valida, persiste e registra os novos atalhos
+            if (saved == true)
+            {
+                if (_hotkeyController.TryApplyNewConfig(dialog.SelectedTeamViewer, dialog.SelectedAnyDesk, out string error, out List<string> failed))
+                {
+                    appliedNewConfig = true;
+                    RefreshTrayLabels();
+
+                    // Avisa na bandeja se salvou tudo certo ou se algum atalho falhou no registro do Windows
+                    if (failed.Count == 0)
+                    {
+                        HotkeyConfig cfg = _hotkeyController.CurrentConfig;
+                        _trayIcon?.ShowBalloonTip(
+                            2500,
+                            "Atalhos atualizados!",
+                            $"TeamViewer: {cfg.TeamViewer.ToDisplayString()}\nAnyDesk: {cfg.AnyDesk.ToDisplayString()}",
+                            ToolTipIcon.Info);
+                    }
+                    else
+                    {
+                        _trayIcon?.ShowBalloonTip(
+                            3000,
+                            "Atalhos salvos com aviso",
+                            $"Não foi possível registrar: {string.Join(", ", failed)}",
+                            ToolTipIcon.Warning);
+                    }
+                }
+                else
+                {
+                    _trayIcon?.ShowBalloonTip(2500, "QUIK - Atalho inválido", error, ToolTipIcon.Warning);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            App.WriteLog("quicktv_error.log", $"Erro ao abrir configuração de atalhos: {ex}");
+        }
+        finally
+        {
+            // Se o usuário cancelou ou ocorreu erro, reativa os atalhos anteriores imediatamente
+            if (!appliedNewConfig)
+            {
+                _hotkeyController.RegisterCurrentHotkeys();
+            }
+
+            _isSettingsOpen = false;
         }
     }
 
@@ -354,7 +425,7 @@ public partial class MainWindow : Window
     private void ExitApplication()
     {
         _trayIcon?.Dispose();
-        _hotkeyManager?.Dispose();
+        _hotkeyController?.Dispose();
         System.Windows.Application.Current.Shutdown();
     }
 
@@ -362,7 +433,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _trayIcon?.Dispose();
-        _hotkeyManager?.Dispose();
+        _hotkeyController?.Dispose();
         base.OnClosed(e);
     }
 }
