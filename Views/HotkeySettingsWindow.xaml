@@ -64,6 +64,27 @@
                 </Border>
             </StackPanel>
 
+            <!-- Campo Copiar Texto (OCR) -->
+            <StackPanel Margin="0,0,0,12">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <Ellipse Width="10" Height="10" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="Copiar Texto da Tela (OCR)" FontSize="13" FontWeight="SemiBold" />
+                </StackPanel>
+                <Border Name="TextCopyBox"
+                        Background="#2A2B33"
+                        BorderBrush="#3D404C"
+                        BorderThickness="1.5"
+                        CornerRadius="6"
+                        Padding="12,10"
+                        Cursor="Hand"
+                        MouseLeftButtonDown="OnTextCopyBoxClick">
+                    <TextBlock Name="TextCopyKeyText"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="#F2F4F8" />
+                </Border>
+            </StackPanel>
+
             <!-- Mensagem de erro / validação -->
             <TextBlock Name="ValidationMessageText"
                        Foreground="#FF6B6B"

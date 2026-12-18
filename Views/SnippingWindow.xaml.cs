@@ -85,13 +85,18 @@ public partial class SnippingWindow : Window
         };
     }
 
-    // Muda a cor do retângulo de seleção conforme o app (vermelho AnyDesk, azul TeamViewer)
+    // Muda a cor do retângulo de seleção conforme o modo (vermelho AnyDesk, verde Copiar Texto, azul TeamViewer)
     private void ApplyTargetColors(RemoteAppTarget target)
     {
         if (target == RemoteAppTarget.AnyDesk)
         {
             SelectionBox.Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEF, 0x44, 0x3B));
             SelectionBox.Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xEF, 0x44, 0x3B));
+        }
+        else if (target == RemoteAppTarget.TextCopy)
+        {
+            SelectionBox.Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x10, 0xB9, 0x81));
+            SelectionBox.Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0x10, 0xB9, 0x81));
         }
         else
         {

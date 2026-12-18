@@ -1,8 +1,9 @@
 namespace QuickTV.Models;
 
-// Define para qual aplicativo a captura vai conectar (TeamViewer ou AnyDesk)
+// Define qual modo de captura foi acionado (TeamViewer, AnyDesk ou cópia direta de texto)
 public enum RemoteAppTarget
 {
     TeamViewer,
-    AnyDesk
+    AnyDesk,
+    TextCopy
 }

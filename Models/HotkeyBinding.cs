@@ -99,15 +99,18 @@ public class HotkeyBinding
     }
 }
 
-// Agrupa os atalhos configurados para TeamViewer e AnyDesk
+// Agrupa os atalhos configurados para TeamViewer, AnyDesk e cópia rápida de texto (OCR)
 public class HotkeyConfig
 {
     private const uint VK_A = 0x41;
+    private const uint VK_C = 0x43;
     private const uint VK_Q = 0x51;
 
     public HotkeyBinding TeamViewer { get; set; } = CreateDefaultTeamViewer();
 
     public HotkeyBinding AnyDesk { get; set; } = CreateDefaultAnyDesk();
+
+    public HotkeyBinding TextCopy { get; set; } = CreateDefaultTextCopy();
 
     // Retorna o atalho padrão do TeamViewer (Ctrl+Shift+Q)
     public static HotkeyBinding CreateDefaultTeamViewer()
@@ -121,13 +124,20 @@ public class HotkeyConfig
         return new HotkeyBinding(HotkeyManager.MOD_CONTROL | HotkeyManager.MOD_SHIFT, VK_A);
     }
 
+    // Retorna o atalho padrão de captura rápida de texto para o clipboard (Ctrl+Shift+C)
+    public static HotkeyBinding CreateDefaultTextCopy()
+    {
+        return new HotkeyBinding(HotkeyManager.MOD_CONTROL | HotkeyManager.MOD_SHIFT, VK_C);
+    }
+
     // Cria uma configuração completa com os atalhos padrão do QUIK
     public static HotkeyConfig CreateDefault()
     {
         return new HotkeyConfig
         {
             TeamViewer = CreateDefaultTeamViewer(),
-            AnyDesk = CreateDefaultAnyDesk()
+            AnyDesk = CreateDefaultAnyDesk(),
+            TextCopy = CreateDefaultTextCopy()
         };
     }
 }

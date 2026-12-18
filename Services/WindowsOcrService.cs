@@ -119,6 +119,77 @@ public class WindowsOcrService
         return PickBetterOcrText(bestText, pass3Text);
     }
 
+    // Lê todo o texto da imagem sem fazer nenhum parse de credenciais (usado na cópia rápida Ctrl+Shift+C)
+    public async Task<string> RecognizeRawTextAsync(Bitmap originalBitmap)
+    {
+        // Se o OCR não está disponível, retorna texto vazio
+        if (_engine == null)
+        {
+            return string.Empty;
+        }
+
+        bool isDarkBackground = EstimateIsDarkBackground(originalBitmap);
+
+        // Tentativa 1: amplia a imagem, coloca borda branca e inverte se for fundo escuro
+        string pass1Text;
+        using (Bitmap pass1Bitmap = PrepareBitmap(originalBitmap, grayscaleHighContrast: false, invert: isDarkBackground))
+        {
+            pass1Text = await RunOcrAsync(pass1Bitmap);
+        }
+
+        // Tentativa 2: testa em escala de cinza com alto contraste para melhorar textos apagados
+        string pass2Text;
+        using (Bitmap pass2Bitmap = PrepareBitmap(originalBitmap, grayscaleHighContrast: true, invert: isDarkBackground))
+        {
+            pass2Text = await RunOcrAsync(pass2Bitmap);
+        }
+
+        // Escolhe entre as duas primeiras passagens a que leu mais caracteres legíveis
+        string bestText = CountReadableChars(pass2Text) > CountReadableChars(pass1Text)
+            ? pass2Text
+            : pass1Text;
+
+        // Se nenhuma das duas primeiras leituras capturou texto, tenta com a polaridade oposta
+        if (string.IsNullOrWhiteSpace(bestText))
+        {
+            string pass3Text;
+            using (Bitmap pass3Bitmap = PrepareBitmap(originalBitmap, grayscaleHighContrast: true, invert: !isDarkBackground))
+            {
+                pass3Text = await RunOcrAsync(pass3Bitmap);
+            }
+
+            if (CountReadableChars(pass3Text) > CountReadableChars(bestText))
+            {
+                bestText = pass3Text;
+            }
+        }
+
+        return bestText;
+    }
+
+    // Conta quantas letras e números existem no texto lido para escolher a melhor passagem de OCR puro
+    private static int CountReadableChars(string text)
+    {
+        // Se o texto estiver vazio, retorna zero
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return 0;
+        }
+
+        int count = 0;
+
+        // Percorre cada caractere somando apenas letras e dígitos
+        foreach (char ch in text)
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
     // Compara dois textos lidos e devolve o que teve maior pontuação
     private static string PickBetterOcrText(string candidateA, string candidateB)
     {

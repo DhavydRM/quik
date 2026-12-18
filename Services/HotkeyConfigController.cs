@@ -44,7 +44,7 @@ public sealed class HotkeyConfigController : IDisposable
     // Configuração de atalhos atualmente ativa
     public HotkeyConfig CurrentConfig { get; private set; }
 
-    // Inicializa o controlador carregando a configuração salva (ou os padrões Ctrl+Shift+Q / Ctrl+Shift+A)
+    // Inicializa o controlador carregando a configuração salva (ou os padrões Ctrl+Shift+Q / A / C)
     public HotkeyConfigController(Action<RemoteAppTarget> onTriggerCapture)
     {
         _onTriggerCapture = onTriggerCapture ?? throw new ArgumentNullException(nameof(onTriggerCapture));
@@ -66,14 +66,21 @@ public sealed class HotkeyConfigController : IDisposable
             string json = File.ReadAllText(ConfigFilePath);
             HotkeyConfig? loaded = JsonSerializer.Deserialize<HotkeyConfig>(json);
 
-            // Se os atalhos carregados passarem na validação, usa eles
-            if (loaded != null && TryValidateConfig(loaded.TeamViewer, loaded.AnyDesk, out _))
+            // Se o JSON existir, preenche TextCopy com o padrão caso seja um arquivo de versão anterior
+            if (loaded != null)
             {
-                return new HotkeyConfig
+                HotkeyBinding textCopy = loaded.TextCopy ?? HotkeyConfig.CreateDefaultTextCopy();
+
+                // Se os três atalhos carregados passarem na validação, usa eles
+                if (TryValidateConfig(loaded.TeamViewer, loaded.AnyDesk, textCopy, out _))
                 {
-                    TeamViewer = loaded.TeamViewer.Clone(),
-                    AnyDesk = loaded.AnyDesk.Clone()
-                };
+                    return new HotkeyConfig
+                    {
+                        TeamViewer = loaded.TeamViewer.Clone(),
+                        AnyDesk = loaded.AnyDesk.Clone(),
+                        TextCopy = textCopy.Clone()
+                    };
+                }
             }
         }
         catch (Exception ex)
@@ -115,7 +122,7 @@ public sealed class HotkeyConfigController : IDisposable
         // Bloqueia teclas reservadas ou apenas modificadores isolados
         if (BlockedKeys.Contains(binding.VirtualKey))
         {
-            errorMessage = "Escolha uma tecla principal válida (ex.: Q, A ou F1–F12).";
+            errorMessage = "Escolha uma tecla principal válida (ex.: Q, A, C ou F1–F12).";
             return false;
         }
 
@@ -133,8 +140,12 @@ public sealed class HotkeyConfigController : IDisposable
         return true;
     }
 
-    // Valida os dois atalhos juntos, garantindo que ambos são válidos e não são iguais
-    public static bool TryValidateConfig(HotkeyBinding? teamViewer, HotkeyBinding? anyDesk, out string errorMessage)
+    // Valida os três atalhos juntos, garantindo que todos são válidos e sem duplicidade entre si
+    public static bool TryValidateConfig(
+        HotkeyBinding? teamViewer,
+        HotkeyBinding? anyDesk,
+        HotkeyBinding? textCopy,
+        out string errorMessage)
     {
         // Valida o atalho do TeamViewer
         if (!TryValidateBinding(teamViewer, out string tvError))
@@ -150,10 +161,17 @@ public sealed class HotkeyConfigController : IDisposable
             return false;
         }
 
-        // Impede que TeamViewer e AnyDesk usem exatamente o mesmo atalho
-        if (teamViewer!.Matches(anyDesk))
+        // Valida o atalho de cópia rápida de texto
+        if (!TryValidateBinding(textCopy, out string txtError))
         {
-            errorMessage = "TeamViewer e AnyDesk não podem usar o mesmo atalho.";
+            errorMessage = $"Copiar Texto: {txtError}";
+            return false;
+        }
+
+        // Impede que dois modos diferentes usem exatamente o mesmo atalho
+        if (teamViewer!.Matches(anyDesk) || teamViewer.Matches(textCopy) || anyDesk!.Matches(textCopy))
+        {
+            errorMessage = "TeamViewer, AnyDesk e Copiar Texto não podem usar o mesmo atalho.";
             return false;
         }
 
@@ -195,6 +213,13 @@ public sealed class HotkeyConfigController : IDisposable
                 failed.Add($"AnyDesk ({ad.ToDisplayString()})");
             }
 
+            // Registra o atalho configurado de cópia rápida de texto (OCR puro)
+            HotkeyBinding txt = CurrentConfig.TextCopy;
+            if (_hotkeyManager.Register(txt.Modifiers, txt.VirtualKey, () => _onTriggerCapture(RemoteAppTarget.TextCopy)) == HotkeyRegistrationMode.Failed)
+            {
+                failed.Add($"Copiar Texto ({txt.ToDisplayString()})");
+            }
+
             // Se algum atalho não pôde ser registrado, grava no log
             if (failed.Count > 0)
             {
@@ -210,12 +235,17 @@ public sealed class HotkeyConfigController : IDisposable
     }
 
     // Valida, salva no disco e aplica imediatamente os novos atalhos escolhidos pelo usuário
-    public bool TryApplyNewConfig(HotkeyBinding teamViewer, HotkeyBinding anyDesk, out string errorMessage, out List<string> failedRegistrations)
+    public bool TryApplyNewConfig(
+        HotkeyBinding teamViewer,
+        HotkeyBinding anyDesk,
+        HotkeyBinding textCopy,
+        out string errorMessage,
+        out List<string> failedRegistrations)
     {
         failedRegistrations = new List<string>();
 
-        // Valida os dois atalhos antes de salvar ou alterar o estado atual
-        if (!TryValidateConfig(teamViewer, anyDesk, out errorMessage))
+        // Valida os três atalhos antes de salvar ou alterar o estado atual
+        if (!TryValidateConfig(teamViewer, anyDesk, textCopy, out errorMessage))
         {
             return false;
         }
@@ -223,7 +253,8 @@ public sealed class HotkeyConfigController : IDisposable
         HotkeyConfig updated = new HotkeyConfig
         {
             TeamViewer = teamViewer.Clone(),
-            AnyDesk = anyDesk.Clone()
+            AnyDesk = anyDesk.Clone(),
+            TextCopy = textCopy.Clone()
         };
 
         CurrentConfig = updated;
@@ -235,7 +266,7 @@ public sealed class HotkeyConfigController : IDisposable
     // Monta o texto curto exibido ao passar o mouse sobre o ícone na bandeja (respeitando o limite de 63 chars do WinForms)
     public string BuildTrayTooltip()
     {
-        string text = $"QUIK (TV: {CurrentConfig.TeamViewer.ToDisplayString()} | AD: {CurrentConfig.AnyDesk.ToDisplayString()})";
+        string text = $"QUIK (TV: {CurrentConfig.TeamViewer.ToDisplayString()} | AD: {CurrentConfig.AnyDesk.ToDisplayString()} | Txt: {CurrentConfig.TextCopy.ToDisplayString()})";
 
         // Trunca com reticências se ultrapassar o limite máximo do NotifyIcon
         if (text.Length > 63)
