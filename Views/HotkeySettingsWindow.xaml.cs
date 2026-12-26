@@ -12,6 +12,7 @@ public partial class HotkeySettingsWindow : Window
     private static readonly SolidColorBrush DefaultBorderBrush = new(Color.FromRgb(0x3D, 0x40, 0x4C));
     private static readonly SolidColorBrush TeamViewerActiveBrush = new(Color.FromRgb(0x0E, 0x8E, 0xE9));
     private static readonly SolidColorBrush AnyDeskActiveBrush = new(Color.FromRgb(0xEF, 0x44, 0x3B));
+    private static readonly SolidColorBrush LCDeskActiveBrush = new(Color.FromRgb(0xF5, 0x9E, 0x0B));
     private static readonly SolidColorBrush TextCopyActiveBrush = new(Color.FromRgb(0x10, 0xB9, 0x81));
 
     private RemoteAppTarget? _editingTarget;
@@ -21,6 +22,9 @@ public partial class HotkeySettingsWindow : Window
 
     // Atalho final escolhido para o AnyDesk
     public HotkeyBinding SelectedAnyDesk { get; private set; }
+
+    // Atalho final escolhido para o LC Desk
+    public HotkeyBinding SelectedLCDesk { get; private set; }
 
     // Atalho final escolhido para copiar texto da tela via OCR
     public HotkeyBinding SelectedTextCopy { get; private set; }
@@ -32,6 +36,7 @@ public partial class HotkeySettingsWindow : Window
 
         SelectedTeamViewer = currentConfig.TeamViewer.Clone();
         SelectedAnyDesk = currentConfig.AnyDesk.Clone();
+        SelectedLCDesk = currentConfig.LCDesk.Clone();
         SelectedTextCopy = currentConfig.TextCopy.Clone();
         RefreshDisplay();
     }
@@ -46,6 +51,12 @@ public partial class HotkeySettingsWindow : Window
     private void OnAnyDeskBoxClick(object sender, MouseButtonEventArgs e)
     {
         StartEditing(RemoteAppTarget.AnyDesk);
+    }
+
+    // Ativa o modo de captura de tecla no campo do LC Desk
+    private void OnLCDeskBoxClick(object sender, MouseButtonEventArgs e)
+    {
+        StartEditing(RemoteAppTarget.LCDesk);
     }
 
     // Ativa o modo de captura de tecla no campo de cópia rápida de texto
@@ -130,6 +141,10 @@ public partial class HotkeySettingsWindow : Window
         {
             SelectedAnyDesk = candidate;
         }
+        else if (_editingTarget == RemoteAppTarget.LCDesk)
+        {
+            SelectedLCDesk = candidate;
+        }
         else
         {
             SelectedTextCopy = candidate;
@@ -143,12 +158,16 @@ public partial class HotkeySettingsWindow : Window
     // Verifica se o atalho candidato já está sendo usado por algum dos outros modos
     private bool ConflictsWithOtherTarget(RemoteAppTarget editingTarget, HotkeyBinding candidate)
     {
-        // Compara contra os dois modos que não estão sendo editados agora
+        // Compara contra os três modos que não estão sendo editados agora
         if (editingTarget != RemoteAppTarget.TeamViewer && candidate.Matches(SelectedTeamViewer))
         {
             return true;
         }
         if (editingTarget != RemoteAppTarget.AnyDesk && candidate.Matches(SelectedAnyDesk))
+        {
+            return true;
+        }
+        if (editingTarget != RemoteAppTarget.LCDesk && candidate.Matches(SelectedLCDesk))
         {
             return true;
         }
@@ -168,12 +187,13 @@ public partial class HotkeySettingsWindow : Window
                key == Key.LWin || key == Key.RWin;
     }
 
-    // Restaura os atalhos padrão (Ctrl+Shift+Q, Ctrl+Shift+A e Ctrl+Shift+C)
+    // Restaura os atalhos padrão (Ctrl+Shift+Q, Ctrl+Shift+A, Ctrl+Shift+Z e Ctrl+Shift+C)
     private void OnRestoreDefaultClick(object sender, RoutedEventArgs e)
     {
         _editingTarget = null;
         SelectedTeamViewer = HotkeyConfig.CreateDefaultTeamViewer();
         SelectedAnyDesk = HotkeyConfig.CreateDefaultAnyDesk();
+        SelectedLCDesk = HotkeyConfig.CreateDefaultLCDesk();
         SelectedTextCopy = HotkeyConfig.CreateDefaultTextCopy();
         HideValidationError();
         RefreshDisplay();
@@ -182,8 +202,8 @@ public partial class HotkeySettingsWindow : Window
     // Valida a configuração completa e confirma o salvamento
     private void OnSaveClick(object sender, RoutedEventArgs e)
     {
-        // Valida novamente antes de salvar para garantir consistência entre os 3 atalhos
-        if (!HotkeyConfigController.TryValidateConfig(SelectedTeamViewer, SelectedAnyDesk, SelectedTextCopy, out string error))
+        // Valida novamente antes de salvar para garantir consistência entre os 4 atalhos
+        if (!HotkeyConfigController.TryValidateConfig(SelectedTeamViewer, SelectedAnyDesk, SelectedLCDesk, SelectedTextCopy, out string error))
         {
             ShowValidationError(error);
             return;
@@ -205,14 +225,17 @@ public partial class HotkeySettingsWindow : Window
     {
         bool editingTv = _editingTarget == RemoteAppTarget.TeamViewer;
         bool editingAd = _editingTarget == RemoteAppTarget.AnyDesk;
+        bool editingLc = _editingTarget == RemoteAppTarget.LCDesk;
         bool editingTxt = _editingTarget == RemoteAppTarget.TextCopy;
 
         TeamViewerKeyText.Text = editingTv ? "Pressione o novo atalho..." : SelectedTeamViewer.ToDisplayString();
         AnyDeskKeyText.Text = editingAd ? "Pressione o novo atalho..." : SelectedAnyDesk.ToDisplayString();
+        LCDeskKeyText.Text = editingLc ? "Pressione o novo atalho..." : SelectedLCDesk.ToDisplayString();
         TextCopyKeyText.Text = editingTxt ? "Pressione o novo atalho..." : SelectedTextCopy.ToDisplayString();
 
         TeamViewerBox.BorderBrush = editingTv ? TeamViewerActiveBrush : DefaultBorderBrush;
         AnyDeskBox.BorderBrush = editingAd ? AnyDeskActiveBrush : DefaultBorderBrush;
+        LCDeskBox.BorderBrush = editingLc ? LCDeskActiveBrush : DefaultBorderBrush;
         TextCopyBox.BorderBrush = editingTxt ? TextCopyActiveBrush : DefaultBorderBrush;
     }
 
