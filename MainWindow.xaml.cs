@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private NotifyIcon? _trayIcon;
     private ToolStripMenuItem? _teamViewerMenuItem;
     private ToolStripMenuItem? _anyDeskMenuItem;
+    private ToolStripMenuItem? _lcDeskMenuItem;
     private ToolStripMenuItem? _textCopyMenuItem;
     private readonly WindowsOcrService _ocrService = new WindowsOcrService();
     private int _isCapturing;
@@ -86,9 +87,11 @@ public partial class MainWindow : Window
         ContextMenuStrip menu = new ContextMenuStrip();
         _teamViewerMenuItem = new ToolStripMenuItem(string.Empty, null, (_, _) => TriggerCapture(RemoteAppTarget.TeamViewer));
         _anyDeskMenuItem = new ToolStripMenuItem(string.Empty, null, (_, _) => TriggerCapture(RemoteAppTarget.AnyDesk));
+        _lcDeskMenuItem = new ToolStripMenuItem(string.Empty, null, (_, _) => TriggerCapture(RemoteAppTarget.LCDesk));
         _textCopyMenuItem = new ToolStripMenuItem(string.Empty, null, (_, _) => TriggerCapture(RemoteAppTarget.TextCopy));
         menu.Items.Add(_teamViewerMenuItem);
         menu.Items.Add(_anyDeskMenuItem);
+        menu.Items.Add(_lcDeskMenuItem);
         menu.Items.Add(_textCopyMenuItem);
         menu.Items.Add(new ToolStripSeparator());
 
@@ -120,7 +123,7 @@ public partial class MainWindow : Window
 
         // Monta e exibe a notificação inicial mostrando os atalhos ativos
         HotkeyConfig config = _hotkeyController?.CurrentConfig ?? HotkeyConfig.CreateDefault();
-        string startupMsg = $"TeamViewer: {config.TeamViewer.ToDisplayString()}\nAnyDesk: {config.AnyDesk.ToDisplayString()}\nCopiar Texto: {config.TextCopy.ToDisplayString()}";
+        string startupMsg = $"TeamViewer: {config.TeamViewer.ToDisplayString()}\nAnyDesk: {config.AnyDesk.ToDisplayString()}\nLC Desk: {config.LCDesk.ToDisplayString()}\nCopiar Texto: {config.TextCopy.ToDisplayString()}";
 
         // Se não há pacote de OCR disponível, adiciona aviso na notificação
         if (!_ocrService.IsAvailable)
@@ -146,6 +149,12 @@ public partial class MainWindow : Window
         if (_anyDeskMenuItem != null)
         {
             _anyDeskMenuItem.Text = $"Capturar → AnyDesk ({config.AnyDesk.ToDisplayString()})";
+        }
+
+        // Atualiza o rótulo do item do LC Desk no menu
+        if (_lcDeskMenuItem != null)
+        {
+            _lcDeskMenuItem.Text = $"Capturar → LC Desk ({config.LCDesk.ToDisplayString()})";
         }
 
         // Atualiza o rótulo do item de cópia rápida de texto no menu
@@ -201,6 +210,7 @@ public partial class MainWindow : Window
                 if (_hotkeyController.TryApplyNewConfig(
                         dialog.SelectedTeamViewer,
                         dialog.SelectedAnyDesk,
+                        dialog.SelectedLCDesk,
                         dialog.SelectedTextCopy,
                         out string error,
                         out List<string> failed))
@@ -215,7 +225,7 @@ public partial class MainWindow : Window
                         _trayIcon?.ShowBalloonTip(
                             2500,
                             "Atalhos atualizados!",
-                            $"TeamViewer: {cfg.TeamViewer.ToDisplayString()}\nAnyDesk: {cfg.AnyDesk.ToDisplayString()}\nCopiar Texto: {cfg.TextCopy.ToDisplayString()}",
+                            $"TeamViewer: {cfg.TeamViewer.ToDisplayString()}\nAnyDesk: {cfg.AnyDesk.ToDisplayString()}\nLC Desk: {cfg.LCDesk.ToDisplayString()}\nCopiar Texto: {cfg.TextCopy.ToDisplayString()}",
                             ToolTipIcon.Info);
                     }
                     else
@@ -287,7 +297,7 @@ public partial class MainWindow : Window
                     }
                     else
                     {
-                        // Lê o texto da imagem e extrai ID/senha para TeamViewer ou AnyDesk
+                        // Lê o texto da imagem e extrai ID/senha para TeamViewer, AnyDesk ou LC Desk
                         string rawText = await _ocrService.RecognizeBitmapAsync(bitmap);
                         RemoteCredentials credentials = CredentialParser.Parse(rawText);
 
@@ -295,6 +305,10 @@ public partial class MainWindow : Window
                         if (target == RemoteAppTarget.AnyDesk)
                         {
                             HandleAnyDeskResult(credentials);
+                        }
+                        else if (target == RemoteAppTarget.LCDesk)
+                        {
+                            HandleLCDeskResult(credentials);
                         }
                         else
                         {
@@ -377,6 +391,82 @@ public partial class MainWindow : Window
             string preview = clipboardText.Length > 80 ? clipboardText.Substring(0, 80) + "..." : clipboardText;
             _trayIcon?.ShowBalloonTip(2500, "Texto Copiado! (AnyDesk)", preview, ToolTipIcon.Info);
         }
+    }
+
+    // Copia as credenciais encontradas e tenta abrir o LC Desk (RustDesk) automaticamente
+    private void HandleLCDeskResult(RemoteCredentials credentials)
+    {
+        string clipboardText = (_autoConnect && !string.IsNullOrEmpty(credentials.Id))
+            ? credentials.Id
+            : credentials.GetClipboardText();
+
+        // Se nada foi lido na imagem, avisa o usuário e encerra
+        if (string.IsNullOrWhiteSpace(clipboardText))
+        {
+            _trayIcon?.ShowBalloonTip(2000, "QUIK (LC Desk)", "Nenhum texto detectado.", ToolTipIcon.Warning);
+            return;
+        }
+
+        TrySetClipboardText(clipboardText);
+        SystemSounds.Asterisk.Play();
+
+        bool connected = false;
+
+        // Se a conexão automática está ativa e há ID, inicia o LC Desk
+        if (_autoConnect && !string.IsNullOrEmpty(credentials.Id))
+        {
+            connected = LCDeskService.Connect(credentials.Id, credentials.Password);
+        }
+
+        string tipTitle;
+        string tipText;
+
+        // Monta a notificação conforme o resultado (ID+Senha, só ID, ausente ou texto)
+        if (!string.IsNullOrEmpty(credentials.Id) && !string.IsNullOrEmpty(credentials.Password))
+        {
+            if (connected)
+            {
+                tipTitle = "LC Desk: Conectando...";
+                tipText = $"ID: {credentials.Id}\nSenha: {credentials.Password}\n(Iniciando sessão remota...)";
+            }
+            else if (_autoConnect)
+            {
+                tipTitle = "Copiado! (LC Desk não encontrado)";
+                tipText = $"ID: {credentials.Id}\nSenha: {credentials.Password}";
+            }
+            else
+            {
+                tipTitle = "Copiado para o Clipboard! (LC Desk)";
+                tipText = $"ID: {credentials.Id}\nSenha: {credentials.Password}";
+            }
+        }
+        else if (!string.IsNullOrEmpty(credentials.Id))
+        {
+            if (connected)
+            {
+                tipTitle = "LC Desk: Conectando...";
+                tipText = $"ID: {credentials.Id}\n(Aguardando conexão...)";
+            }
+            else if (_autoConnect)
+            {
+                tipTitle = "ID Copiado! (LC Desk não encontrado)";
+                tipText = $"ID: {credentials.Id}";
+            }
+            else
+            {
+                tipTitle = "ID Copiado! (LC Desk)";
+                tipText = $"ID: {credentials.Id}";
+            }
+        }
+        else
+        {
+            tipTitle = "Texto Copiado! (LC Desk)";
+            tipText = clipboardText.Length > 80
+                ? clipboardText.Substring(0, 80) + "..."
+                : clipboardText;
+        }
+
+        _trayIcon?.ShowBalloonTip(2500, tipTitle, tipText, connected || !_autoConnect || string.IsNullOrEmpty(credentials.Id) ? ToolTipIcon.Info : ToolTipIcon.Warning);
     }
 
     // Copia as credenciais encontradas e tenta abrir o TeamViewer automaticamente

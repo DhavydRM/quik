@@ -99,16 +99,19 @@ public class HotkeyBinding
     }
 }
 
-// Agrupa os atalhos configurados para TeamViewer, AnyDesk e cópia rápida de texto (OCR)
+// Agrupa os atalhos configurados para TeamViewer, AnyDesk, LC Desk e cópia rápida de texto (OCR)
 public class HotkeyConfig
 {
     private const uint VK_A = 0x41;
     private const uint VK_C = 0x43;
     private const uint VK_Q = 0x51;
+    private const uint VK_Z = 0x5A;
 
     public HotkeyBinding TeamViewer { get; set; } = CreateDefaultTeamViewer();
 
     public HotkeyBinding AnyDesk { get; set; } = CreateDefaultAnyDesk();
+
+    public HotkeyBinding LCDesk { get; set; } = CreateDefaultLCDesk();
 
     public HotkeyBinding TextCopy { get; set; } = CreateDefaultTextCopy();
 
@@ -124,6 +127,12 @@ public class HotkeyConfig
         return new HotkeyBinding(HotkeyManager.MOD_CONTROL | HotkeyManager.MOD_SHIFT, VK_A);
     }
 
+    // Retorna o atalho padrão do LC Desk (Ctrl+Shift+Z)
+    public static HotkeyBinding CreateDefaultLCDesk()
+    {
+        return new HotkeyBinding(HotkeyManager.MOD_CONTROL | HotkeyManager.MOD_SHIFT, VK_Z);
+    }
+
     // Retorna o atalho padrão de captura rápida de texto para o clipboard (Ctrl+Shift+C)
     public static HotkeyBinding CreateDefaultTextCopy()
     {
@@ -137,6 +146,7 @@ public class HotkeyConfig
         {
             TeamViewer = CreateDefaultTeamViewer(),
             AnyDesk = CreateDefaultAnyDesk(),
+            LCDesk = CreateDefaultLCDesk(),
             TextCopy = CreateDefaultTextCopy()
         };
     }

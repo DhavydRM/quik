@@ -64,6 +64,27 @@
                 </Border>
             </StackPanel>
 
+            <!-- Campo LC Desk -->
+            <StackPanel Margin="0,0,0,12">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <Ellipse Width="10" Height="10" Fill="#F59E0B" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="LC Desk (RustDesk)" FontSize="13" FontWeight="SemiBold" />
+                </StackPanel>
+                <Border Name="LCDeskBox"
+                        Background="#2A2B33"
+                        BorderBrush="#3D404C"
+                        BorderThickness="1.5"
+                        CornerRadius="6"
+                        Padding="12,10"
+                        Cursor="Hand"
+                        MouseLeftButtonDown="OnLCDeskBoxClick">
+                    <TextBlock Name="LCDeskKeyText"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="#F2F4F8" />
+                </Border>
+            </StackPanel>
+
             <!-- Campo Copiar Texto (OCR) -->
             <StackPanel Margin="0,0,0,12">
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
